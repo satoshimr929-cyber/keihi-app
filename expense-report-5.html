@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>経費精算書</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.full.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; margin: 0; padding: 0; }
+  body { font-family: 'Noto Sans JP', sans-serif; background: #f2f4f7; min-height: 100vh; max-width: 480px; margin: 0 auto; padding-bottom: 110px; }
+  :root { --navy:#1a1a2e; --gold:#c8a96e; --gold-light:#e8d5b7; --green:#1d6f42; --bg:#f2f4f7; --white:#fff; --text:#1a1a2e; --muted:#aaa; --border:#e8e8e8; }
+  .header { background:var(--navy); padding:20px 20px 16px; position:sticky; top:0; z-index:10; box-shadow:0 2px 12px rgba(0,0,0,.25); }
+  .header-label { font-size:10px; letter-spacing:.3em; color:var(--gold); margin-bottom:3px; }
+  .header-row { display:flex; justify-content:space-between; align-items:center; }
+  .header-title { font-size:20px; font-weight:700; color:#fff; }
+  .meta-btn { background:rgba(255,255,255,.13); border:none; color:var(--gold); padding:8px 14px; border-radius:20px; font-size:13px; cursor:pointer; font-family:inherit; font-weight:500; }
+  .header-sub { margin-top:6px; font-size:12px; color:rgba(255,255,255,.4); min-height:16px; }
+  .total-banner { background:linear-gradient(135deg,var(--gold),var(--gold-light)); padding:18px 20px; display:flex; justify-content:space-between; align-items:center; }
+  .total-label { font-size:10px; color:rgba(0,0,0,.4); letter-spacing:.1em; margin-bottom:3px; }
+  .total-amount { font-size:30px; font-weight:700; color:var(--navy); line-height:1; }
+  .total-count { font-size:24px; font-weight:700; color:var(--navy); text-align:right; }
+  .add-bar { padding:14px 14px 6px; }
+  .add-btn { width:100%; background:var(--navy); color:var(--gold-light); border:none; padding:18px; border-radius:14px; font-size:16px; font-weight:700; cursor:pointer; font-family:inherit; letter-spacing:.05em; }
+  .add-btn:active { opacity:.85; }
+  .items { padding:8px 14px; }
+  .empty { text-align:center; padding:48px 20px; color:var(--muted); font-size:14px; }
+  .empty-icon { font-size:44px; margin-bottom:12px; }
+  .item-card { background:var(--white); border-radius:14px; padding:14px 16px; margin-bottom:10px; display:flex; align-items:center; gap:12px; box-shadow:0 1px 6px rgba(0,0,0,.07); cursor:pointer; transition:transform .1s; }
+  .item-card:active { transform:scale(.98); }
+  .item-icon { width:46px; height:46px; border-radius:12px; background:var(--bg); display:flex; align-items:center; justify-content:center; font-size:22px; flex-shrink:0; }
+  .item-info { flex:1; min-width:0; }
+  .item-name { font-weight:700; font-size:15px; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .item-sub { font-size:12px; color:var(--muted); margin-top:3px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .item-amount { text-align:right; flex-shrink:0; }
+  .item-amount-val { font-weight:700; font-size:16px; color:var(--text); }
+  .item-amount-hint { font-size:11px; color:#ccc; margin-top:2px; }
+  .export-bar { position:fixed; bottom:0; left:50%; transform:translateX(-50%); width:100%; max-width:480px; padding:12px 14px 28px; background:linear-gradient(to top,var(--bg) 70%,transparent); }
+  .export-btn { width:100%; background:var(--green); color:#fff; border:none; padding:18px; border-radius:14px; font-size:16px; font-weight:700; cursor:pointer; font-family:inherit; box-shadow:0 4px 20px rgba(29,111,66,.35); letter-spacing:.05em; }
+  .export-btn:active { opacity:.85; }
+  .export-btn:disabled { background:#aaa; box-shadow:none; }
+  .overlay { position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:100; display:none; align-items:flex-end; }
+  .overlay.open { display:flex; }
+  .sheet { background:var(--white); width:100%; border-radius:20px 20px 0 0; padding:20px 20px 44px; max-height:92vh; overflow-y:auto; animation:slideUp .25s ease; }
+  @keyframes slideUp { from{transform:translateY(100%)} to{transform:translateY(0)} }
+  .sheet-handle { width:40px; height:4px; background:#e0e0e0; border-radius:2px; margin:0 auto 18px; }
+  .sheet-title { font-size:17px; font-weight:700; color:var(--text); margin-bottom:18px; }
+  .field { margin-bottom:14px; }
+  .field-label { font-size:11px; color:var(--muted); letter-spacing:.1em; margin-bottom:4px; }
+  .field input, .field select { width:100%; font-size:16px; padding:13px 14px; border:1.5px solid var(--border); border-radius:10px; outline:none; font-family:inherit; color:var(--text); background:#fafafa; appearance:none; }
+  .field input:focus, .field select:focus { border-color:var(--gold); }
+  .field-combo { position:relative; }
+  .field-combo input { padding-right:40px; }
+  .field-combo-list { position:absolute; top:100%; left:0; right:0; background:#fff; border:1.5px solid var(--gold); border-top:none; border-radius:0 0 10px 10px; max-height:160px; overflow-y:auto; z-index:200; display:none; box-shadow:0 4px 12px rgba(0,0,0,.1); }
+  .field-combo-list.open { display:block; }
+  .field-combo-item { padding:12px 14px; font-size:15px; cursor:pointer; color:var(--text); border-bottom:1px solid #f0f0f0; }
+  .field-combo-item:last-child { border-bottom:none; }
+  .field-combo-item:active { background:#f5f0eb; }
+  .cat-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px; }
+  .cat-btn { padding:11px 8px; border-radius:10px; font-size:13px; cursor:pointer; font-family:inherit; border:2px solid var(--border); background:var(--white); color:#555; transition:all .15s; text-align:center; }
+  .cat-btn.active { border-color:var(--navy); background:var(--navy); color:var(--gold-light); font-weight:700; }
+  .custom-cat-wrap { display:none; margin-top:4px; }
+  .custom-cat-wrap.show { display:block; }
+  .custom-cat-wrap input { width:100%; font-size:15px; padding:11px 14px; border:1.5px solid var(--gold); border-radius:10px; outline:none; font-family:inherit; color:var(--text); background:#fffdf7; }
+  .btn-save { width:100%; background:var(--navy); color:var(--gold-light); border:none; padding:16px; border-radius:12px; font-size:16px; font-weight:700; cursor:pointer; margin-bottom:10px; font-family:inherit; }
+  .btn-delete { width:100%; background:#fff5f5; color:#c0392b; border:1.5px solid #fdd; padding:14px; border-radius:12px; font-size:14px; cursor:pointer; font-family:inherit; }
+  .btn-done { width:100%; background:var(--navy); color:var(--gold-light); border:none; padding:16px; border-radius:12px; font-size:16px; font-weight:700; cursor:pointer; font-family:inherit; }
+  .warn { margin:6px 14px; padding:10px 14px; border-radius:10px; font-size:12px; background:#fff8e1; color:#7a5800; border-left:3px solid #f0c040; display:none; }
+  .warn.show { display:block; }
+  .save-toast { position:fixed; bottom:110px; left:50%; transform:translateX(-50%); background:#1a1a2e; color:#e8d5b7; padding:10px 20px; border-radius:20px; font-size:13px; opacity:0; transition:opacity .3s; pointer-events:none; white-space:nowrap; }
+  .save-toast.show { opacity:1; }
+  .month-bar { padding:8px 14px 0; display:flex; gap:8px; align-items:center; overflow-x:auto; scrollbar-width:none; }
+  .month-bar::-webkit-scrollbar { display:none; }
+  .month-chip { flex-shrink:0; padding:7px 14px; border-radius:20px; font-size:13px; font-family:inherit; border:1.5px solid var(--border); background:var(--white); color:var(--muted); cursor:pointer; white-space:nowrap; transition:all .15s; }
+  .month-chip.active { background:var(--navy); color:var(--gold-light); border-color:var(--navy); font-weight:700; }
+  .month-chip.new-btn { border-style:dashed; color:var(--navy); border-color:var(--navy); }
+  .month-chip.del-btn { color:#c0392b; border-color:#fdd; background:#fff5f5; font-size:12px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-label">EXPENSE REPORT</div>
+  <div class="header-row">
+    <div class="header-title">経費精算依頼票</div>
+    <button class="meta-btn" onclick="openMeta()">✏️ 申請情報</button>
+  </div>
+  <div class="header-sub" id="headerSub"></div>
+</div>
+
+<div class="total-banner">
+  <div><div class="total-label">合計金額</div><div class="total-amount" id="totalAmount">¥0</div></div>
+  <div><div class="total-label" style="text-align:right">明細件数</div><div class="total-count" id="totalCount">0件</div></div>
+</div>
+
+<div class="month-bar" id="monthBar"></div>
+<div class="add-bar"><button class="add-btn" onclick="openEdit(null)">＋ 明細を追加</button></div>
+<div class="warn" id="warnMax">⚠️ 1枚のシートに入力できるのは最大26件です</div>
+
+<div class="items">
+  <div class="empty" id="emptyState"><div class="empty-icon">🧾</div>「明細を追加」から入力してください</div>
+  <div id="itemList"></div>
+</div>
+
+<div class="export-bar" id="exportBar" style="display:none">
+  <button class="export-btn" id="exportBtn" onclick="exportExcel()">📊 会社書式でExcel出力</button>
+</div>
+
+<div class="save-toast" id="saveToast">💾 保存しました</div>
+
+<!-- Edit Modal -->
+<div class="overlay" id="editOverlay" onclick="closeEdit(event)">
+  <div class="sheet" onclick="event.stopPropagation()">
+    <div class="sheet-handle"></div>
+    <div class="sheet-title">明細を編集</div>
+    <div class="field"><div class="field-label">日付</div><input type="date" id="editDate"></div>
+    <div class="field">
+      <div class="field-label">現場名</div>
+      <div class="field-combo">
+        <input type="text" id="editSite" placeholder="例：〇〇邸、△△工事" autocomplete="off"
+          oninput="showCombo('site')" onfocus="showCombo('site')" onblur="hideCombo('site',300)">
+        <div class="field-combo-list" id="siteCombo"></div>
+      </div>
+    </div>
+    <div class="field">
+      <div class="field-label">支払先・得意先</div>
+      <div class="field-combo">
+        <input type="text" id="editStore" placeholder="例：〇〇商店" autocomplete="off"
+          oninput="showCombo('store')" onfocus="showCombo('store')" onblur="hideCombo('store',300)">
+        <div class="field-combo-list" id="storeCombo"></div>
+      </div>
+    </div>
+    <div class="field"><div class="field-label">金額（円）</div><input type="number" id="editAmount" placeholder="0" inputmode="numeric"></div>
+    <div class="field">
+      <div class="field-label" style="margin-bottom:8px">使用明細</div>
+      <div class="cat-grid" id="catGrid"></div>
+      <div class="custom-cat-wrap" id="customCatWrap"><input type="text" id="customCatInput" placeholder="カテゴリ名を入力"></div>
+    </div>
+    <button class="btn-save" onclick="saveEdit()">保存する</button>
+    <button class="btn-delete" onclick="deleteEdit()" id="deleteBtn">削除する</button>
+  </div>
+</div>
+
+<!-- Meta Modal -->
+<div class="overlay" id="metaOverlay" onclick="closeMeta(event)">
+  <div class="sheet" onclick="event.stopPropagation()">
+    <div class="sheet-handle"></div>
+    <div class="sheet-title">申請情報</div>
+    <div class="field"><div class="field-label">氏名</div><input type="text" id="metaName" placeholder="山田　太郎"></div>
+    <div class="field"><div class="field-label">会社名</div><input type="text" id="metaCompany" placeholder="株式会社〇〇建設"></div>
+    <div class="field"><div class="field-label">申請月（締め日）</div><input type="date" id="metaDate"></div>
+    <button class="btn-done" onclick="closeMeta()">完了</button>
+  </div>
+</div>
+
+<script>
+const TEMPLATE_B64 = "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";
+const FONT_MAP = {"A1":{"n":"Noto Sans CJK SC","s":16.0},"B1":{"n":"ＭＳ Ｐゴシック","s":11.0},"C1":{"n":"ＭＳ Ｐゴシック","s":11.0},"D1":{"n":"ＭＳ Ｐゴシック","s":11.0},"E1":{"n":"ＭＳ Ｐゴシック","s":11.0},"F1":{"n":"ＭＳ Ｐゴシック","s":11.0},"G1":{"n":"ＭＳ Ｐゴシック","s":11.0},"H1":{"n":"ＭＳ Ｐゴシック","s":11.0},"I1":{"n":"ＭＳ Ｐゴシック","s":11.0},"J1":{"n":"ＭＳ Ｐゴシック","s":11.0},"K1":{"n":"ＭＳ Ｐゴシック","s":11.0},"L1":{"n":"ＭＳ Ｐゴシック","s":11.0},"M1":{"n":"ＭＳ Ｐゴシック","s":11.0},"N1":{"n":"ＭＳ Ｐゴシック","s":11.0},"O1":{"n":"ＭＳ Ｐゴシック","s":11.0},"P1":{"n":"ＭＳ Ｐゴシック","s":11.0},"A2":{"n":"ＭＳ 明朝","s":16.0},"B2":{"n":"ＭＳ 明朝","s":16.0},"C2":{"n":"ＭＳ 明朝","s":16.0},"D2":{"n":"ＭＳ 明朝","s":16.0},"E2":{"n":"ＭＳ 明朝","s":16.0},"F2":{"n":"ＭＳ 明朝","s":16.0},"G2":{"n":"ＭＳ 明朝","s":16.0},"H2":{"n":"ＭＳ 明朝","s":16.0},"I2":{"n":"ＭＳ 明朝","s":16.0},"J2":{"n":"ＭＳ 明朝","s":16.0},"K2":{"n":"ＭＳ 明朝","s":16.0},"L2":{"n":"ＭＳ Ｐゴシック","s":11.0},"M2":{"n":"ＭＳ 明朝","s":11.0},"N2":{"n":"ＭＳ 明朝","s":11.0},"O2":{"n":"ＭＳ 明朝","s":11.0},"P2":{"n":"ＭＳ Ｐゴシック","s":11.0},"A3":{"n":"ＭＳ 明朝","s":11.0},"B3":{"n":"ＭＳ 明朝","s":11.0},"C3":{"n":"Noto Sans CJK SC","s":11.0},"D3":{"n":"ＭＳ 明朝","s":11.0},"E3":{"n":"Noto Sans CJK SC","s":11.0},"F3":{"n":"ＭＳ 明朝","s":11.0},"G3":{"n":"Noto Sans CJK SC","s":11.0},"H3":{"n":"ＭＳ 明朝","s":11.0},"I3":{"n":"ＭＳ 明朝","s":11.0},"J3":{"n":"ＭＳ 明朝","s":11.0},"K3":{"n":"ＭＳ 明朝","s":11.0},"L3":{"n":"Noto Sans CJK SC","s":11.0},"M3":{"n":"Noto Sans CJK SC","s":11.0},"N3":{"n":"ＭＳ Ｐゴシック","s":11.0},"O3":{"n":"ＭＳ Ｐゴシック","s":11.0},"P3":{"n":"Noto Sans CJK SC","s":11.0},"A4":{"n":"Noto Sans CJK SC","s":11.0},"B4":{"n":"ＭＳ Ｐゴシック","s":11.0},"C4":{"n":"Noto Sans CJK SC","s":11.0},"D4":{"n":"ＭＳ Ｐゴシック","s":11.0},"E4":{"n":"ＭＳ Ｐゴシック","s":11.0},"F4":{"n":"ＭＳ Ｐゴシック","s":11.0},"G4":{"n":"ＭＳ Ｐゴシック","s":11.0},"H4":{"n":"ＭＳ Ｐゴシック","s":11.0},"I4":{"n":"Noto Sans CJK SC","s":11.0},"J4":{"n":"ＭＳ Ｐゴシック","s":11.0},"K4":{"n":"Noto Sans CJK SC","s":11.0},"L4":{"n":"ＭＳ Ｐゴシック","s":11.0},"M4":{"n":"ＭＳ Ｐゴシック","s":11.0},"N4":{"n":"ＭＳ Ｐゴシック","s":11.0},"O4":{"n":"Noto Sans CJK SC","s":11.0},"P4":{"n":"ＭＳ Ｐゴシック","s":11.0},"A5":{"n":"ＭＳ 明朝","s":11.0},"B5":{"n":"ＭＳ Ｐゴシック","s":11.0},"C5":{"n":"Noto Sans CJK SC","s":10.0},"D5":{"n":"ＭＳ Ｐゴシック","s":11.0},"E5":{"n":"ＭＳ Ｐゴシック","s":11.0},"F5":{"n":"ＭＳ Ｐゴシック","s":11.0},"G5":{"n":"ＭＳ Ｐゴシック","s":11.0},"H5":{"n":"ＭＳ Ｐゴシック","s":11.0},"I5":{"n":"Noto Sans CJK SC","s":11.0},"J5":{"n":"ＭＳ Ｐゴシック","s":11.0},"K5":{"n":"Noto Sans CJK SC","s":11.0},"L5":{"n":"ＭＳ Ｐゴシック","s":11.0},"M5":{"n":"ＭＳ Ｐゴシック","s":11.0},"N5":{"n":"ＭＳ Ｐゴシック","s":11.0},"O5":{"n":"ＭＳ 明朝","s":11.0},"P5":{"n":"ＭＳ Ｐゴシック","s":11.0},"A6":{"n":"ＭＳ 明朝","s":11.0},"B6":{"n":"ＭＳ Ｐゴシック","s":11.0},"C6":{"n":"Noto Sans CJK SC","s":10.0},"D6":{"n":"ＭＳ Ｐゴシック","s":11.0},"E6":{"n":"ＭＳ Ｐゴシック","s":11.0},"F6":{"n":"ＭＳ Ｐゴシック","s":11.0},"G6":{"n":"ＭＳ Ｐゴシック","s":11.0},"H6":{"n":"ＭＳ Ｐゴシック","s":11.0},"I6":{"n":"Noto Sans CJK SC","s":11.0},"J6":{"n":"ＭＳ Ｐゴシック","s":11.0},"K6":{"n":"Noto Sans CJK SC","s":11.0},"L6":{"n":"ＭＳ Ｐゴシック","s":11.0},"M6":{"n":"ＭＳ Ｐゴシック","s":11.0},"N6":{"n":"ＭＳ Ｐゴシック","s":11.0},"O6":{"n":"ＭＳ 明朝","s":11.0},"P6":{"n":"ＭＳ Ｐゴシック","s":11.0},"A7":{"n":"ＭＳ 明朝","s":11.0},"B7":{"n":"ＭＳ Ｐゴシック","s":11.0},"C7":{"n":"Noto Sans CJK SC","s":10.0},"D7":{"n":"ＭＳ Ｐゴシック","s":11.0},"E7":{"n":"ＭＳ Ｐゴシック","s":11.0},"F7":{"n":"ＭＳ Ｐゴシック","s":11.0},"G7":{"n":"ＭＳ Ｐゴシック","s":11.0},"H7":{"n":"ＭＳ Ｐゴシック","s":11.0},"I7":{"n":"Noto Sans CJK SC","s":11.0},"J7":{"n":"ＭＳ Ｐゴシック","s":11.0},"K7":{"n":"Noto Sans CJK SC","s":11.0},"L7":{"n":"ＭＳ Ｐゴシック","s":11.0},"M7":{"n":"ＭＳ Ｐゴシック","s":11.0},"N7":{"n":"ＭＳ Ｐゴシック","s":11.0},"O7":{"n":"ＭＳ 明朝","s":11.0},"P7":{"n":"ＭＳ Ｐゴシック","s":11.0},"A8":{"n":"ＭＳ 明朝","s":11.0},"B8":{"n":"ＭＳ Ｐゴシック","s":11.0},"C8":{"n":"Noto Sans CJK SC","s":10.0},"D8":{"n":"ＭＳ Ｐゴシック","s":11.0},"E8":{"n":"ＭＳ Ｐゴシック","s":11.0},"F8":{"n":"ＭＳ Ｐゴシック","s":11.0},"G8":{"n":"ＭＳ Ｐゴシック","s":11.0},"H8":{"n":"ＭＳ Ｐゴシック","s":11.0},"I8":{"n":"Noto Sans CJK SC","s":11.0},"J8":{"n":"ＭＳ Ｐゴシック","s":11.0},"K8":{"n":"Noto Sans CJK SC","s":11.0},"L8":{"n":"ＭＳ Ｐゴシック","s":11.0},"M8":{"n":"ＭＳ Ｐゴシック","s":11.0},"N8":{"n":"ＭＳ Ｐゴシック","s":11.0},"O8":{"n":"ＭＳ 明朝","s":11.0},"P8":{"n":"ＭＳ Ｐゴシック","s":11.0},"A9":{"n":"ＭＳ 明朝","s":11.0},"B9":{"n":"ＭＳ Ｐゴシック","s":11.0},"C9":{"n":"Noto Sans CJK SC","s":10.0},"D9":{"n":"ＭＳ Ｐゴシック","s":11.0},"E9":{"n":"ＭＳ Ｐゴシック","s":11.0},"F9":{"n":"ＭＳ Ｐゴシック","s":11.0},"G9":{"n":"ＭＳ Ｐゴシック","s":11.0},"H9":{"n":"ＭＳ Ｐゴシック","s":11.0},"I9":{"n":"Noto Sans CJK SC","s":11.0},"J9":{"n":"ＭＳ Ｐゴシック","s":11.0},"K9":{"n":"Noto Sans CJK SC","s":11.0},"L9":{"n":"ＭＳ Ｐゴシック","s":11.0},"M9":{"n":"ＭＳ Ｐゴシック","s":11.0},"N9":{"n":"ＭＳ Ｐゴシック","s":11.0},"O9":{"n":"ＭＳ 明朝","s":11.0},"P9":{"n":"ＭＳ Ｐゴシック","s":11.0},"A10":{"n":"ＭＳ 明朝","s":11.0},"B10":{"n":"ＭＳ Ｐゴシック","s":11.0},"C10":{"n":"Noto Sans CJK SC","s":10.0},"D10":{"n":"ＭＳ Ｐゴシック","s":11.0},"E10":{"n":"ＭＳ Ｐゴシック","s":11.0},"F10":{"n":"ＭＳ Ｐゴシック","s":11.0},"G10":{"n":"ＭＳ Ｐゴシック","s":11.0},"H10":{"n":"ＭＳ Ｐゴシック","s":11.0},"I10":{"n":"Noto Sans CJK SC","s":11.0},"J10":{"n":"ＭＳ Ｐゴシック","s":11.0},"K10":{"n":"Noto Sans CJK SC","s":11.0},"L10":{"n":"ＭＳ Ｐゴシック","s":11.0},"M10":{"n":"ＭＳ Ｐゴシック","s":11.0},"N10":{"n":"ＭＳ Ｐゴシック","s":11.0},"O10":{"n":"ＭＳ 明朝","s":11.0},"P10":{"n":"ＭＳ Ｐゴシック","s":11.0},"A11":{"n":"ＭＳ 明朝","s":11.0},"B11":{"n":"ＭＳ Ｐゴシック","s":11.0},"C11":{"n":"Noto Sans CJK SC","s":10.0},"D11":{"n":"ＭＳ Ｐゴシック","s":11.0},"E11":{"n":"ＭＳ Ｐゴシック","s":11.0},"F11":{"n":"ＭＳ Ｐゴシック","s":11.0},"G11":{"n":"ＭＳ Ｐゴシック","s":11.0},"H11":{"n":"ＭＳ Ｐゴシック","s":11.0},"I11":{"n":"Noto Sans CJK SC","s":11.0},"J11":{"n":"ＭＳ Ｐゴシック","s":11.0},"K11":{"n":"Noto Sans CJK SC","s":11.0},"L11":{"n":"ＭＳ Ｐゴシック","s":11.0},"M11":{"n":"ＭＳ Ｐゴシック","s":11.0},"N11":{"n":"ＭＳ Ｐゴシック","s":11.0},"O11":{"n":"ＭＳ 明朝","s":11.0},"P11":{"n":"ＭＳ Ｐゴシック","s":11.0},"A12":{"n":"ＭＳ 明朝","s":11.0},"B12":{"n":"ＭＳ Ｐゴシック","s":11.0},"C12":{"n":"Noto Sans CJK SC","s":10.0},"D12":{"n":"ＭＳ Ｐゴシック","s":11.0},"E12":{"n":"ＭＳ Ｐゴシック","s":11.0},"F12":{"n":"ＭＳ Ｐゴシック","s":11.0},"G12":{"n":"ＭＳ Ｐゴシック","s":11.0},"H12":{"n":"ＭＳ Ｐゴシック","s":11.0},"I12":{"n":"Noto Sans CJK SC","s":11.0},"J12":{"n":"ＭＳ Ｐゴシック","s":11.0},"K12":{"n":"Noto Sans CJK SC","s":11.0},"L12":{"n":"ＭＳ Ｐゴシック","s":11.0},"M12":{"n":"ＭＳ Ｐゴシック","s":11.0},"N12":{"n":"ＭＳ Ｐゴシック","s":11.0},"O12":{"n":"ＭＳ 明朝","s":11.0},"P12":{"n":"ＭＳ Ｐゴシック","s":11.0},"A13":{"n":"ＭＳ 明朝","s":11.0},"B13":{"n":"ＭＳ Ｐゴシック","s":11.0},"C13":{"n":"Noto Sans CJK SC","s":10.0},"D13":{"n":"ＭＳ Ｐゴシック","s":11.0},"E13":{"n":"ＭＳ Ｐゴシック","s":11.0},"F13":{"n":"ＭＳ Ｐゴシック","s":11.0},"G13":{"n":"ＭＳ Ｐゴシック","s":11.0},"H13":{"n":"ＭＳ Ｐゴシック","s":11.0},"I13":{"n":"Noto Sans CJK SC","s":11.0},"J13":{"n":"ＭＳ Ｐゴシック","s":11.0},"K13":{"n":"Noto Sans CJK SC","s":11.0},"L13":{"n":"ＭＳ Ｐゴシック","s":11.0},"M13":{"n":"ＭＳ Ｐゴシック","s":11.0},"N13":{"n":"ＭＳ Ｐゴシック","s":11.0},"O13":{"n":"ＭＳ 明朝","s":11.0},"P13":{"n":"ＭＳ Ｐゴシック","s":11.0},"A14":{"n":"ＭＳ 明朝","s":11.0},"B14":{"n":"ＭＳ Ｐゴシック","s":11.0},"C14":{"n":"Noto Sans CJK SC","s":10.0},"D14":{"n":"ＭＳ Ｐゴシック","s":11.0},"E14":{"n":"ＭＳ Ｐゴシック","s":11.0},"F14":{"n":"ＭＳ Ｐゴシック","s":11.0},"G14":{"n":"ＭＳ Ｐゴシック","s":11.0},"H14":{"n":"ＭＳ Ｐゴシック","s":11.0},"I14":{"n":"Noto Sans CJK SC","s":11.0},"J14":{"n":"ＭＳ Ｐゴシック","s":11.0},"K14":{"n":"Noto Sans CJK SC","s":11.0},"L14":{"n":"ＭＳ Ｐゴシック","s":11.0},"M14":{"n":"ＭＳ Ｐゴシック","s":11.0},"N14":{"n":"ＭＳ Ｐゴシック","s":11.0},"O14":{"n":"ＭＳ 明朝","s":11.0},"P14":{"n":"ＭＳ Ｐゴシック","s":11.0},"A15":{"n":"ＭＳ 明朝","s":11.0},"B15":{"n":"ＭＳ Ｐゴシック","s":11.0},"C15":{"n":"Noto Sans CJK SC","s":10.0},"D15":{"n":"ＭＳ Ｐゴシック","s":11.0},"E15":{"n":"ＭＳ Ｐゴシック","s":11.0},"F15":{"n":"ＭＳ Ｐゴシック","s":11.0},"G15":{"n":"ＭＳ Ｐゴシック","s":11.0},"H15":{"n":"ＭＳ Ｐゴシック","s":11.0},"I15":{"n":"Noto Sans CJK SC","s":11.0},"J15":{"n":"ＭＳ Ｐゴシック","s":11.0},"K15":{"n":"Noto Sans CJK SC","s":11.0},"L15":{"n":"ＭＳ Ｐゴシック","s":11.0},"M15":{"n":"ＭＳ Ｐゴシック","s":11.0},"N15":{"n":"ＭＳ Ｐゴシック","s":11.0},"O15":{"n":"ＭＳ 明朝","s":11.0},"P15":{"n":"ＭＳ Ｐゴシック","s":11.0},"A16":{"n":"ＭＳ 明朝","s":11.0},"B16":{"n":"ＭＳ Ｐゴシック","s":11.0},"C16":{"n":"Noto Sans CJK SC","s":10.0},"D16":{"n":"ＭＳ Ｐゴシック","s":11.0},"E16":{"n":"ＭＳ Ｐゴシック","s":11.0},"F16":{"n":"ＭＳ Ｐゴシック","s":11.0},"G16":{"n":"ＭＳ Ｐゴシック","s":11.0},"H16":{"n":"ＭＳ Ｐゴシック","s":11.0},"I16":{"n":"Noto Sans CJK SC","s":11.0},"J16":{"n":"ＭＳ Ｐゴシック","s":11.0},"K16":{"n":"Noto Sans CJK SC","s":11.0},"L16":{"n":"ＭＳ Ｐゴシック","s":11.0},"M16":{"n":"ＭＳ Ｐゴシック","s":11.0},"N16":{"n":"ＭＳ Ｐゴシック","s":11.0},"O16":{"n":"ＭＳ 明朝","s":11.0},"P16":{"n":"ＭＳ Ｐゴシック","s":11.0},"A17":{"n":"ＭＳ 明朝","s":11.0},"B17":{"n":"ＭＳ Ｐゴシック","s":11.0},"C17":{"n":"Noto Sans CJK SC","s":10.0},"D17":{"n":"ＭＳ Ｐゴシック","s":11.0},"E17":{"n":"ＭＳ Ｐゴシック","s":11.0},"F17":{"n":"ＭＳ Ｐゴシック","s":11.0},"G17":{"n":"ＭＳ Ｐゴシック","s":11.0},"H17":{"n":"ＭＳ Ｐゴシック","s":11.0},"I17":{"n":"Noto Sans CJK SC","s":11.0},"J17":{"n":"ＭＳ Ｐゴシック","s":11.0},"K17":{"n":"Noto Sans CJK SC","s":11.0},"L17":{"n":"ＭＳ Ｐゴシック","s":11.0},"M17":{"n":"ＭＳ Ｐゴシック","s":11.0},"N17":{"n":"ＭＳ Ｐゴシック","s":11.0},"O17":{"n":"ＭＳ 明朝","s":11.0},"P17":{"n":"ＭＳ Ｐゴシック","s":11.0},"A18":{"n":"ＭＳ 明朝","s":11.0},"B18":{"n":"ＭＳ Ｐゴシック","s":11.0},"C18":{"n":"Noto Sans CJK SC","s":10.0},"D18":{"n":"ＭＳ Ｐゴシック","s":11.0},"E18":{"n":"ＭＳ Ｐゴシック","s":11.0},"F18":{"n":"ＭＳ Ｐゴシック","s":11.0},"G18":{"n":"ＭＳ Ｐゴシック","s":11.0},"H18":{"n":"ＭＳ Ｐゴシック","s":11.0},"I18":{"n":"Noto Sans CJK SC","s":11.0},"J18":{"n":"ＭＳ Ｐゴシック","s":11.0},"K18":{"n":"Noto Sans CJK SC","s":11.0},"L18":{"n":"ＭＳ Ｐゴシック","s":11.0},"M18":{"n":"ＭＳ Ｐゴシック","s":11.0},"N18":{"n":"ＭＳ Ｐゴシック","s":11.0},"O18":{"n":"ＭＳ 明朝","s":11.0},"P18":{"n":"ＭＳ Ｐゴシック","s":11.0},"A19":{"n":"ＭＳ 明朝","s":11.0},"B19":{"n":"ＭＳ Ｐゴシック","s":11.0},"C19":{"n":"Noto Sans CJK SC","s":10.0},"D19":{"n":"ＭＳ Ｐゴシック","s":11.0},"E19":{"n":"ＭＳ Ｐゴシック","s":11.0},"F19":{"n":"ＭＳ Ｐゴシック","s":11.0},"G19":{"n":"ＭＳ Ｐゴシック","s":11.0},"H19":{"n":"ＭＳ Ｐゴシック","s":11.0},"I19":{"n":"Noto Sans CJK SC","s":11.0},"J19":{"n":"ＭＳ Ｐゴシック","s":11.0},"K19":{"n":"Noto Sans CJK SC","s":11.0},"L19":{"n":"ＭＳ Ｐゴシック","s":11.0},"M19":{"n":"ＭＳ Ｐゴシック","s":11.0},"N19":{"n":"ＭＳ Ｐゴシック","s":11.0},"O19":{"n":"ＭＳ 明朝","s":11.0},"P19":{"n":"ＭＳ Ｐゴシック","s":11.0},"A20":{"n":"ＭＳ 明朝","s":11.0},"B20":{"n":"ＭＳ Ｐゴシック","s":11.0},"C20":{"n":"Noto Sans CJK SC","s":10.0},"D20":{"n":"ＭＳ Ｐゴシック","s":11.0},"E20":{"n":"ＭＳ Ｐゴシック","s":11.0},"F20":{"n":"ＭＳ Ｐゴシック","s":11.0},"G20":{"n":"ＭＳ Ｐゴシック","s":11.0},"H20":{"n":"ＭＳ Ｐゴシック","s":11.0},"I20":{"n":"Noto Sans CJK SC","s":11.0},"J20":{"n":"ＭＳ Ｐゴシック","s":11.0},"K20":{"n":"Noto Sans CJK SC","s":11.0},"L20":{"n":"ＭＳ Ｐゴシック","s":11.0},"M20":{"n":"ＭＳ Ｐゴシック","s":11.0},"N20":{"n":"ＭＳ Ｐゴシック","s":11.0},"O20":{"n":"ＭＳ 明朝","s":11.0},"P20":{"n":"ＭＳ Ｐゴシック","s":11.0},"A21":{"n":"ＭＳ 明朝","s":11.0},"B21":{"n":"ＭＳ Ｐゴシック","s":11.0},"C21":{"n":"Noto Sans CJK SC","s":10.0},"D21":{"n":"ＭＳ Ｐゴシック","s":11.0},"E21":{"n":"ＭＳ Ｐゴシック","s":11.0},"F21":{"n":"ＭＳ Ｐゴシック","s":11.0},"G21":{"n":"ＭＳ Ｐゴシック","s":11.0},"H21":{"n":"ＭＳ Ｐゴシック","s":11.0},"I21":{"n":"Noto Sans CJK SC","s":11.0},"J21":{"n":"ＭＳ Ｐゴシック","s":11.0},"K21":{"n":"Noto Sans CJK SC","s":11.0},"L21":{"n":"ＭＳ Ｐゴシック","s":11.0},"M21":{"n":"ＭＳ Ｐゴシック","s":11.0},"N21":{"n":"ＭＳ Ｐゴシック","s":11.0},"O21":{"n":"ＭＳ 明朝","s":11.0},"P21":{"n":"ＭＳ Ｐゴシック","s":11.0},"A22":{"n":"ＭＳ 明朝","s":11.0},"B22":{"n":"ＭＳ Ｐゴシック","s":11.0},"C22":{"n":"Noto Sans CJK SC","s":10.0},"D22":{"n":"ＭＳ Ｐゴシック","s":11.0},"E22":{"n":"ＭＳ Ｐゴシック","s":11.0},"F22":{"n":"ＭＳ Ｐゴシック","s":11.0},"G22":{"n":"ＭＳ Ｐゴシック","s":11.0},"H22":{"n":"ＭＳ Ｐゴシック","s":11.0},"I22":{"n":"Noto Sans CJK SC","s":11.0},"J22":{"n":"ＭＳ Ｐゴシック","s":11.0},"K22":{"n":"Noto Sans CJK SC","s":11.0},"L22":{"n":"ＭＳ Ｐゴシック","s":11.0},"M22":{"n":"ＭＳ Ｐゴシック","s":11.0},"N22":{"n":"ＭＳ Ｐゴシック","s":11.0},"O22":{"n":"ＭＳ 明朝","s":11.0},"P22":{"n":"ＭＳ Ｐゴシック","s":11.0},"A23":{"n":"ＭＳ 明朝","s":11.0},"B23":{"n":"ＭＳ Ｐゴシック","s":11.0},"C23":{"n":"Noto Sans CJK SC","s":10.0},"D23":{"n":"ＭＳ Ｐゴシック","s":11.0},"E23":{"n":"ＭＳ Ｐゴシック","s":11.0},"F23":{"n":"ＭＳ Ｐゴシック","s":11.0},"G23":{"n":"ＭＳ Ｐゴシック","s":11.0},"H23":{"n":"ＭＳ Ｐゴシック","s":11.0},"I23":{"n":"Noto Sans CJK SC","s":11.0},"J23":{"n":"ＭＳ Ｐゴシック","s":11.0},"K23":{"n":"Noto Sans CJK SC","s":11.0},"L23":{"n":"ＭＳ Ｐゴシック","s":11.0},"M23":{"n":"ＭＳ Ｐゴシック","s":11.0},"N23":{"n":"ＭＳ Ｐゴシック","s":11.0},"O23":{"n":"ＭＳ 明朝","s":11.0},"P23":{"n":"ＭＳ Ｐゴシック","s":11.0},"A24":{"n":"ＭＳ 明朝","s":11.0},"B24":{"n":"ＭＳ Ｐゴシック","s":11.0},"C24":{"n":"Noto Sans CJK SC","s":10.0},"D24":{"n":"ＭＳ Ｐゴシック","s":11.0},"E24":{"n":"ＭＳ Ｐゴシック","s":11.0},"F24":{"n":"ＭＳ Ｐゴシック","s":11.0},"G24":{"n":"ＭＳ Ｐゴシック","s":11.0},"H24":{"n":"ＭＳ Ｐゴシック","s":11.0},"I24":{"n":"Noto Sans CJK SC","s":11.0},"J24":{"n":"ＭＳ Ｐゴシック","s":11.0},"K24":{"n":"Noto Sans CJK SC","s":11.0},"L24":{"n":"ＭＳ Ｐゴシック","s":11.0},"M24":{"n":"ＭＳ Ｐゴシック","s":11.0},"N24":{"n":"ＭＳ Ｐゴシック","s":11.0},"O24":{"n":"ＭＳ 明朝","s":11.0},"P24":{"n":"ＭＳ Ｐゴシック","s":11.0},"A25":{"n":"ＭＳ 明朝","s":11.0},"B25":{"n":"ＭＳ Ｐゴシック","s":11.0},"C25":{"n":"Noto Sans CJK SC","s":10.0},"D25":{"n":"ＭＳ Ｐゴシック","s":11.0},"E25":{"n":"ＭＳ Ｐゴシック","s":11.0},"F25":{"n":"ＭＳ Ｐゴシック","s":11.0},"G25":{"n":"ＭＳ Ｐゴシック","s":11.0},"H25":{"n":"ＭＳ Ｐゴシック","s":11.0},"I25":{"n":"Noto Sans CJK SC","s":11.0},"J25":{"n":"ＭＳ Ｐゴシック","s":11.0},"K25":{"n":"Noto Sans CJK SC","s":11.0},"L25":{"n":"ＭＳ Ｐゴシック","s":11.0},"M25":{"n":"ＭＳ Ｐゴシック","s":11.0},"N25":{"n":"ＭＳ Ｐゴシック","s":11.0},"O25":{"n":"ＭＳ 明朝","s":11.0},"P25":{"n":"ＭＳ Ｐゴシック","s":11.0},"A26":{"n":"ＭＳ 明朝","s":11.0},"B26":{"n":"ＭＳ Ｐゴシック","s":11.0},"C26":{"n":"Noto Sans CJK SC","s":10.0},"D26":{"n":"ＭＳ Ｐゴシック","s":11.0},"E26":{"n":"ＭＳ Ｐゴシック","s":11.0},"F26":{"n":"ＭＳ Ｐゴシック","s":11.0},"G26":{"n":"ＭＳ Ｐゴシック","s":11.0},"H26":{"n":"ＭＳ Ｐゴシック","s":11.0},"I26":{"n":"Noto Sans CJK SC","s":11.0},"J26":{"n":"ＭＳ Ｐゴシック","s":11.0},"K26":{"n":"Noto Sans CJK SC","s":11.0},"L26":{"n":"ＭＳ Ｐゴシック","s":11.0},"M26":{"n":"ＭＳ Ｐゴシック","s":11.0},"N26":{"n":"ＭＳ Ｐゴシック","s":11.0},"O26":{"n":"ＭＳ 明朝","s":11.0},"P26":{"n":"ＭＳ Ｐゴシック","s":11.0},"A27":{"n":"ＭＳ 明朝","s":11.0},"B27":{"n":"ＭＳ Ｐゴシック","s":11.0},"C27":{"n":"Noto Sans CJK SC","s":10.0},"D27":{"n":"ＭＳ Ｐゴシック","s":11.0},"E27":{"n":"ＭＳ Ｐゴシック","s":11.0},"F27":{"n":"ＭＳ Ｐゴシック","s":11.0},"G27":{"n":"ＭＳ Ｐゴシック","s":11.0},"H27":{"n":"ＭＳ Ｐゴシック","s":11.0},"I27":{"n":"Noto Sans CJK SC","s":11.0},"J27":{"n":"ＭＳ Ｐゴシック","s":11.0},"K27":{"n":"Noto Sans CJK SC","s":11.0},"L27":{"n":"ＭＳ Ｐゴシック","s":11.0},"M27":{"n":"ＭＳ Ｐゴシック","s":11.0},"N27":{"n":"ＭＳ Ｐゴシック","s":11.0},"O27":{"n":"ＭＳ 明朝","s":11.0},"P27":{"n":"ＭＳ Ｐゴシック","s":11.0},"A28":{"n":"ＭＳ 明朝","s":11.0},"B28":{"n":"ＭＳ Ｐゴシック","s":11.0},"C28":{"n":"Noto Sans CJK SC","s":10.0},"D28":{"n":"ＭＳ Ｐゴシック","s":11.0},"E28":{"n":"ＭＳ Ｐゴシック","s":11.0},"F28":{"n":"ＭＳ Ｐゴシック","s":11.0},"G28":{"n":"ＭＳ Ｐゴシック","s":11.0},"H28":{"n":"ＭＳ Ｐゴシック","s":11.0},"I28":{"n":"Noto Sans CJK SC","s":11.0},"J28":{"n":"ＭＳ Ｐゴシック","s":11.0},"K28":{"n":"Noto Sans CJK SC","s":11.0},"L28":{"n":"ＭＳ Ｐゴシック","s":11.0},"M28":{"n":"ＭＳ Ｐゴシック","s":11.0},"N28":{"n":"ＭＳ Ｐゴシック","s":11.0},"O28":{"n":"ＭＳ 明朝","s":11.0},"P28":{"n":"ＭＳ Ｐゴシック","s":11.0},"A29":{"n":"ＭＳ 明朝","s":11.0},"B29":{"n":"ＭＳ Ｐゴシック","s":11.0},"C29":{"n":"Noto Sans CJK SC","s":10.0},"D29":{"n":"ＭＳ Ｐゴシック","s":11.0},"E29":{"n":"ＭＳ Ｐゴシック","s":11.0},"F29":{"n":"ＭＳ Ｐゴシック","s":11.0},"G29":{"n":"ＭＳ Ｐゴシック","s":11.0},"H29":{"n":"ＭＳ Ｐゴシック","s":11.0},"I29":{"n":"Noto Sans CJK SC","s":11.0},"J29":{"n":"ＭＳ Ｐゴシック","s":11.0},"K29":{"n":"Noto Sans CJK SC","s":11.0},"L29":{"n":"ＭＳ Ｐゴシック","s":11.0},"M29":{"n":"ＭＳ Ｐゴシック","s":11.0},"N29":{"n":"ＭＳ Ｐゴシック","s":11.0},"O29":{"n":"ＭＳ 明朝","s":11.0},"P29":{"n":"ＭＳ Ｐゴシック","s":11.0},"A30":{"n":"ＭＳ 明朝","s":11.0},"B30":{"n":"ＭＳ Ｐゴシック","s":11.0},"C30":{"n":"Noto Sans CJK SC","s":10.0},"D30":{"n":"ＭＳ Ｐゴシック","s":11.0},"E30":{"n":"ＭＳ Ｐゴシック","s":11.0},"F30":{"n":"ＭＳ Ｐゴシック","s":11.0},"G30":{"n":"ＭＳ Ｐゴシック","s":11.0},"H30":{"n":"ＭＳ Ｐゴシック","s":11.0},"I30":{"n":"Noto Sans CJK SC","s":11.0},"J30":{"n":"ＭＳ Ｐゴシック","s":11.0},"K30":{"n":"Noto Sans CJK SC","s":11.0},"L30":{"n":"ＭＳ Ｐゴシック","s":11.0},"M30":{"n":"ＭＳ Ｐゴシック","s":11.0},"N30":{"n":"ＭＳ Ｐゴシック","s":11.0},"O30":{"n":"ＭＳ 明朝","s":11.0},"P30":{"n":"ＭＳ Ｐゴシック","s":11.0},"A31":{"n":"ＭＳ 明朝","s":11.0},"B31":{"n":"ＭＳ Ｐゴシック","s":11.0},"C31":{"n":"ＭＳ Ｐゴシック","s":11.0},"D31":{"n":"ＭＳ Ｐゴシック","s":11.0},"E31":{"n":"ＭＳ Ｐゴシック","s":11.0},"F31":{"n":"ＭＳ Ｐゴシック","s":11.0},"G31":{"n":"ＭＳ Ｐゴシック","s":11.0},"H31":{"n":"ＭＳ Ｐゴシック","s":11.0},"I31":{"n":"ＭＳ Ｐゴシック","s":11.0},"J31":{"n":"ＭＳ Ｐゴシック","s":11.0},"K31":{"n":"ＭＳ 明朝","s":11.0},"L31":{"n":"ＭＳ Ｐゴシック","s":11.0},"M31":{"n":"ＭＳ Ｐゴシック","s":11.0},"N31":{"n":"Noto Sans CJK SC","s":11.0},"O31":{"n":"ＭＳ 明朝","s":11.0},"P31":{"n":"ＭＳ Ｐゴシック","s":11.0},"A32":{"n":"Noto Sans CJK SC","s":11.0},"B32":{"n":"ＭＳ Ｐゴシック","s":11.0},"C32":{"n":"Noto Sans CJK SC","s":11.0},"D32":{"n":"ＭＳ Ｐゴシック","s":11.0},"E32":{"n":"ＭＳ Ｐゴシック","s":11.0},"F32":{"n":"Noto Sans CJK SC","s":11.0},"G32":{"n":"ＭＳ Ｐゴシック","s":11.0},"H32":{"n":"ＭＳ Ｐゴシック","s":11.0},"I32":{"n":"Noto Sans CJK SC","s":11.0},"J32":{"n":"ＭＳ Ｐゴシック","s":11.0},"K32":{"n":"ＭＳ 明朝","s":11.0},"L32":{"n":"ＭＳ Ｐゴシック","s":11.0},"M32":{"n":"ＭＳ Ｐゴシック","s":11.0},"N32":{"n":"Noto Sans CJK SC","s":11.0},"O32":{"n":"ＭＳ 明朝","s":11.0},"P32":{"n":"ＭＳ Ｐゴシック","s":11.0},"A33":{"n":"ＭＳ 明朝","s":11.0},"B33":{"n":"ＭＳ 明朝","s":11.0},"C33":{"n":"ＭＳ 明朝","s":11.0},"D33":{"n":"ＭＳ Ｐゴシック","s":11.0},"E33":{"n":"ＭＳ Ｐゴシック","s":11.0},"F33":{"n":"ＭＳ 明朝","s":11.0},"G33":{"n":"ＭＳ Ｐゴシック","s":11.0},"H33":{"n":"ＭＳ Ｐゴシック","s":11.0},"I33":{"n":"ＭＳ 明朝","s":11.0},"J33":{"n":"ＭＳ 明朝","s":11.0},"K33":{"n":"ＭＳ 明朝","s":11.0},"L33":{"n":"ＭＳ 明朝","s":11.0},"M33":{"n":"ＭＳ Ｐゴシック","s":11.0},"N33":{"n":"Noto Sans CJK SC","s":11.0},"O33":{"n":"Noto Sans CJK SC","s":11.0},"P33":{"n":"ＭＳ Ｐゴシック","s":11.0},"A34":{"n":"ＭＳ 明朝","s":11.0},"B34":{"n":"ＭＳ 明朝","s":11.0},"C34":{"n":"ＭＳ Ｐゴシック","s":11.0},"D34":{"n":"ＭＳ Ｐゴシック","s":11.0},"E34":{"n":"ＭＳ Ｐゴシック","s":11.0},"F34":{"n":"ＭＳ Ｐゴシック","s":11.0},"G34":{"n":"ＭＳ Ｐゴシック","s":11.0},"H34":{"n":"ＭＳ Ｐゴシック","s":11.0},"I34":{"n":"ＭＳ 明朝","s":11.0},"J34":{"n":"ＭＳ 明朝","s":11.0},"K34":{"n":"ＭＳ 明朝","s":11.0},"L34":{"n":"ＭＳ 明朝","s":11.0},"M34":{"n":"ＭＳ Ｐゴシック","s":11.0},"N34":{"n":"ＭＳ Ｐゴシック","s":11.0},"O34":{"n":"ＭＳ Ｐゴシック","s":11.0},"P34":{"n":"ＭＳ Ｐゴシック","s":11.0},"A35":{"n":"Noto Sans CJK SC","s":11.0},"B35":{"n":"ＭＳ Ｐゴシック","s":11.0},"C35":{"n":"ＭＳ Ｐゴシック","s":11.0},"D35":{"n":"ＭＳ Ｐゴシック","s":11.0},"E35":{"n":"ＭＳ Ｐゴシック","s":11.0},"F35":{"n":"ＭＳ Ｐゴシック","s":11.0},"G35":{"n":"ＭＳ Ｐゴシック","s":11.0},"H35":{"n":"ＭＳ Ｐゴシック","s":11.0},"I35":{"n":"ＭＳ Ｐゴシック","s":11.0},"J35":{"n":"ＭＳ Ｐゴシック","s":11.0},"K35":{"n":"ＭＳ Ｐゴシック","s":11.0},"L35":{"n":"ＭＳ Ｐゴシック","s":11.0},"M35":{"n":"ＭＳ Ｐゴシック","s":11.0},"N35":{"n":"ＭＳ Ｐゴシック","s":11.0},"O35":{"n":"ＭＳ Ｐゴシック","s":11.0},"P35":{"n":"ＭＳ Ｐゴシック","s":11.0}};
+// カテゴリ順序: 駐車場代を左上(1番目)、材料代を右上(2番目)
+const CATEGORIES = ["駐車場代","材料代","交通費","食費・接待費","宿泊費","消耗品費","通信費","その他（自由入力）"];
+const CAT_ICONS  = {"交通費":"🚃","駐車場代":"🅿️","宿泊費":"🏨","食費・接待費":"🍽","材料代":"🔧","消耗品費":"🛒","通信費":"📱","その他（自由入力）":"✏️"};
+const CUSTOM_KEY = "その他（自由入力）";
+const MAX_ROWS   = 26;
+const STORAGE_KEY = "keihiData";
+
+let items = [], editingId = null, editingCategory = "駐車場代";
+let meta = { name:"", company:"", date:"" };
+
+function fmt(n){ return Number(n||0).toLocaleString("ja-JP"); }
+function today(){ return new Date().toISOString().split("T")[0]; }
+function getCatIcon(cat){ return CAT_ICONS[cat]||"📋"; }
+
+// ── ストレージ（月別） ──
+// キー構造: keihiMeta（氏名・会社名）/ keihiMonths（月リスト）/ keihi_YYYY_MM（その月の明細）
+
+let currentMonth = ""; // "YYYY-MM"
+
+function monthKey(ym){ return "keihi_" + ym.replace("-","_"); }
+
+function getMonths(){
+  try{ return JSON.parse(localStorage.getItem("keihiMonths")||"[]"); }
+  catch{ return []; }
+}
+function setMonths(months){
+  localStorage.setItem("keihiMonths", JSON.stringify(months));
+}
+function ensureMonth(ym){
+  const months = getMonths();
+  if(!months.includes(ym)){ months.push(ym); months.sort(); setMonths(months); }
+}
+
+function saveData(){
+  try {
+    // 氏名・会社名はグローバルで保存
+    const globalMeta = {
+      name: document.getElementById("metaName").value,
+      company: document.getElementById("metaCompany").value
+    };
+    localStorage.setItem("keihiGlobalMeta", JSON.stringify(globalMeta));
+    // 月別データ保存
+    if(currentMonth){
+      ensureMonth(currentMonth);
+      const data = { items, date: document.getElementById("metaDate").value };
+      localStorage.setItem(monthKey(currentMonth), JSON.stringify(data));
+    }
+    showToast("💾 保存しました");
+    renderMonthBar();
+  } catch(e){ console.error("save error", e); }
+}
+
+function loadMonth(ym){
+  currentMonth = ym;
+  items = [];
+  try {
+    const raw = localStorage.getItem(monthKey(ym));
+    if(raw){
+      const data = JSON.parse(raw);
+      if(data.items) items = data.items;
+      if(data.date) document.getElementById("metaDate").value = data.date;
+      else document.getElementById("metaDate").value = lastDayOf(ym);
+    } else {
+      document.getElementById("metaDate").value = lastDayOf(ym);
+    }
+  } catch(e){ console.error("load month error", e); }
+  renderMonthBar();
+  render();
+}
+
+function loadData(){
+  try {
+    // グローバルメタ読み込み
+    const gm = JSON.parse(localStorage.getItem("keihiGlobalMeta")||"{}");
+    document.getElementById("metaName").value    = gm.name    || "";
+    document.getElementById("metaCompany").value = gm.company || "";
+    // 月リストから最新月を読み込む
+    const months = getMonths();
+    const ym = months.length ? months[months.length-1] : currentMonth;
+    loadMonth(ym);
+  } catch(e){ console.error("load error", e); }
+}
+
+function lastDayOf(ym){
+  const [y,m] = ym.split("-").map(Number);
+  return new Date(y, m, 0).toISOString().split("T")[0];
+}
+
+function addNewMonth(){
+  // 既存の最新月の翌月を提案
+  const months = getMonths();
+  let ym;
+  if(months.length){
+    const last = months[months.length-1];
+    const [y,m] = last.split("-").map(Number);
+    const next = new Date(y, m, 1);
+    ym = next.getFullYear()+"-"+String(next.getMonth()+1).padStart(2,"0");
+  } else {
+    const now = new Date();
+    ym = now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0");
+  }
+  const input = prompt("追加する月を入力してください（例：2026-06）", ym);
+  if(!input) return;
+  const m = input.trim().match(/^(\d{4})-(\d{1,2})$/);
+  if(!m){ alert("形式が正しくありません（例：2026-06）"); return; }
+  const newYm = m[1]+"-"+String(m[2]).padStart(2,"0");
+  ensureMonth(newYm);
+  loadMonth(newYm);
+}
+
+function deleteCurrentMonth(){
+  if(!currentMonth) return;
+  const months = getMonths();
+  if(months.length <= 1){ alert("最後の月は削除できません"); return; }
+  if(!confirm(currentMonth + " のデータを削除しますか？")){ return; }
+  localStorage.removeItem(monthKey(currentMonth));
+  const newMonths = months.filter(m => m !== currentMonth);
+  setMonths(newMonths);
+  loadMonth(newMonths[newMonths.length-1]);
+}
+
+function renderMonthBar(){
+  const months = getMonths();
+  const bar = document.getElementById("monthBar");
+  let html = months.map(ym => {
+    const label = ym.replace(/^(\d{4})-0?(\d+)$/, "$1年$2月");
+    return `<button class="month-chip${ym===currentMonth?" active":""}" onclick="switchMonth('${ym}')">${label}</button>`;
+  }).join("");
+  html += `<button class="month-chip new-btn" onclick="addNewMonth()">＋ 月を追加</button>`;
+  if(months.length > 1){
+    html += `<button class="month-chip del-btn" onclick="deleteCurrentMonth()">🗑 この月を削除</button>`;
+  }
+  bar.innerHTML = html;
+}
+
+function switchMonth(ym){
+  // 現在のデータを保存してから切り替え
+  if(currentMonth){
+    const data = { items, date: document.getElementById("metaDate").value };
+    localStorage.setItem(monthKey(currentMonth), JSON.stringify(data));
+  }
+  loadMonth(ym);
+}
+function defaultDate(){
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth()+1, 0).toISOString().split("T")[0];
+}
+function showToast(msg){
+  const t = document.getElementById("saveToast");
+  t.textContent = msg;
+  t.classList.add("show");
+  setTimeout(()=>t.classList.remove("show"), 1800);
+}
+
+// ── プルダウン候補 ──
+function getSiteSuggestions(q){
+  const all = [...new Set(items.map(i=>i.site).filter(Boolean))];
+  return q ? all.filter(s=>s.includes(q)) : all;
+}
+function getStoreSuggestions(q){
+  const all = [...new Set(items.map(i=>i.store).filter(Boolean))];
+  return q ? all.filter(s=>s.includes(q)) : all;
+}
+function showCombo(type){
+  const input = document.getElementById(type==="site"?"editSite":"editStore");
+  const list  = document.getElementById(type==="site"?"siteCombo":"storeCombo");
+  const suggestions = type==="site" ? getSiteSuggestions(input.value) : getStoreSuggestions(input.value);
+  if(suggestions.length===0){ list.classList.remove("open"); return; }
+  list.innerHTML = suggestions.map(s=>
+    `<div class="field-combo-item" onmousedown="pickCombo('${type}','${s.replace(/'/g,"\\'")}')">${s}</div>`
+  ).join("");
+  list.classList.add("open");
+}
+function hideCombo(type, delay){
+  setTimeout(()=>{
+    document.getElementById(type==="site"?"siteCombo":"storeCombo").classList.remove("open");
+  }, delay);
+}
+function pickCombo(type, value){
+  document.getElementById(type==="site"?"editSite":"editStore").value = value;
+  document.getElementById(type==="site"?"siteCombo":"storeCombo").classList.remove("open");
+}
+
+// ── カテゴリグリッド ──
+function buildCatGrid(){
+  document.getElementById("catGrid").innerHTML = CATEGORIES.map(c =>
+    `<button class="cat-btn${c===editingCategory?" active":""}" onclick="selectCat('${c}')">${CAT_ICONS[c]} ${c===CUSTOM_KEY?"自由入力":c}</button>`
+  ).join("");
+  document.getElementById("customCatWrap").classList.toggle("show", editingCategory===CUSTOM_KEY);
+}
+function selectCat(c){
+  editingCategory=c; buildCatGrid();
+  if(c===CUSTOM_KEY) document.getElementById("customCatInput").focus();
+}
+function getEffectiveCategory(){
+  return editingCategory===CUSTOM_KEY ? (document.getElementById("customCatInput").value.trim()||"その他") : editingCategory;
+}
+
+// ── 描画 ──
+function render(){
+  const total=items.reduce((s,i)=>s+(Number(i.amount)||0),0);
+  document.getElementById("totalAmount").textContent="¥"+fmt(total);
+  document.getElementById("totalCount").textContent=items.length+"件";
+  document.getElementById("emptyState").style.display=items.length?"none":"block";
+  document.getElementById("exportBar").style.display=items.length?"block":"none";
+  document.getElementById("warnMax").classList.toggle("show",items.length>=MAX_ROWS);
+  const name=document.getElementById("metaName").value;
+  const company=document.getElementById("metaCompany").value;
+  const date=document.getElementById("metaDate").value;
+  const sub=[name,company,date?date.slice(0,7)+"締め":""].filter(Boolean).join(" ／ ");
+  document.getElementById("headerSub").textContent=sub;
+
+  let listHTML = "", prevSite = null;
+  items.forEach(item => {
+    if(prevSite !== null && item.site !== prevSite)
+      listHTML += '<div style="height:10px"></div>';
+    prevSite = item.site;
+    listHTML += `
+    <div class="item-card" onclick="openEdit('${item.id}')">
+      <div class="item-icon">${getCatIcon(item.category)}</div>
+      <div class="item-info">
+        <div class="item-name">${item.site||item.store||"（未入力）"}</div>
+        <div class="item-sub">${item.date||"日付未入力"} ／ ${item.store||""}${item.category?" ／ "+item.category:""}</div>
+      </div>
+      <div class="item-amount">
+        <div class="item-amount-val">¥${fmt(item.amount)}</div>
+        <div class="item-amount-hint">タップで編集 ›</div>
+      </div>
+    </div>`;
+  });
+  document.getElementById("itemList").innerHTML = listHTML;
+}
+
+// ── 編集モーダル ──
+function openEdit(id){
+  editingId=id;
+  const item=id?items.find(i=>i.id===id):null;
+  document.getElementById("editDate").value=item?.date||today();
+  document.getElementById("editSite").value=item?.site||"";
+  document.getElementById("editStore").value=item?.store||"";
+  document.getElementById("editAmount").value=item?.amount||"";
+  if(item&&!CATEGORIES.includes(item.category)){editingCategory=CUSTOM_KEY;document.getElementById("customCatInput").value=item.category;}
+  else{editingCategory=item?.category||"駐車場代";document.getElementById("customCatInput").value="";}
+  buildCatGrid();
+  document.getElementById("deleteBtn").style.display=id?"block":"none";
+  document.getElementById("editOverlay").classList.add("open");
+}
+function closeEdit(e){
+  if(!e||e.target===document.getElementById("editOverlay"))
+    document.getElementById("editOverlay").classList.remove("open");
+}
+function saveEdit(){
+  if(items.length>=MAX_ROWS&&!editingId){alert("最大26件です");return;}
+  const updated={id:editingId||Date.now().toString(),date:document.getElementById("editDate").value,
+    site:document.getElementById("editSite").value,store:document.getElementById("editStore").value,
+    amount:Number(document.getElementById("editAmount").value)||0,category:getEffectiveCategory()};
+  if(editingId){items=items.map(i=>i.id===editingId?updated:i);}else{items.push(updated);}
+  render();
+  saveData();
+  document.getElementById("editOverlay").classList.remove("open");
+}
+function deleteEdit(){
+  if(!editingId)return;
+  items=items.filter(i=>i.id!==editingId);
+  render();
+  saveData();
+  document.getElementById("editOverlay").classList.remove("open");
+}
+
+// ── 申請情報モーダル ──
+function openMeta(){document.getElementById("metaOverlay").classList.add("open");}
+function closeMeta(e){
+  if(!e||e.target===document.getElementById("metaOverlay")){
+    document.getElementById("metaOverlay").classList.remove("open");
+    saveData();
+    render();
+  }
+}
+
+// ── ソート ──
+function sortItems(){
+  if(items.length===0)return;
+  items.sort((a,b)=>{
+    const sa=a.site||"",sb=b.site||"";
+    if(sa!==sb)return sa.localeCompare(sb,'ja');
+    const ca=a.category||"",cb=b.category||"";
+    if(ca!==cb)return ca.localeCompare(cb,'ja');
+    return (a.date||"").localeCompare(b.date||"");
+  });
+}
+
+// ── Excel出力 ──
+async function exportExcel(){
+  const btn=document.getElementById("exportBtn");
+  btn.disabled=true; btn.textContent="出力中...";
+  try{
+    sortItems(); render();
+    const name    = document.getElementById("metaName").value;
+    const company = document.getElementById("metaCompany").value;
+    const dateStr = document.getElementById("metaDate").value;
+    const d = dateStr?new Date(dateStr):new Date();
+    const year=d.getFullYear(), month=d.getMonth()+1, day=d.getDate();
+    const bin=atob(TEMPLATE_B64);
+    const buf=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++) buf[i]=bin.charCodeAt(i);
+    const wb=XLSX.read(buf,{type:"array",cellStyles:true,cellDates:false});
+    const ws=wb.Sheets[wb.SheetNames[0]];
+    function poke(ref,v,t,z){
+      if(!ws[ref]) return;
+      ws[ref].v=v; ws[ref].t=t||"s";
+      if(z) ws[ref].z=z;
+    }
+    poke("B3",year,"n"); poke("D3",month,"n"); poke("F3",day,"n");
+    poke("M3",name||"","s"); poke("A35",company||"","s");
+    for(let r=5;r<=30;r++){
+      if(ws["A"+r]){ws["A"+r].v=null;ws["A"+r].t="z";}
+      ["C","I","K"].forEach(c=>{if(ws[c+r]){ws[c+r].v="";ws[c+r].t="s";}});
+      if(ws["O"+r]){ws["O"+r].v=null;ws["O"+r].t="z";}
+    }
+    function toSerial(ds){
+      if(!ds)return null;
+      const [y,m,d]=ds.split("-").map(Number);
+      return Math.round((Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/86400000);
+    }
+    let excelRow=5,prevSite=null;
+    for(let i=0;i<items.length;i++){
+      const item=items[i];
+      if(prevSite!==null&&item.site!==prevSite)excelRow++;
+      if(excelRow>30)break;
+      prevSite=item.site;
+      const serial=toSerial(item.date);
+      if(ws["A"+excelRow]&&serial){ws["A"+excelRow].v=serial;ws["A"+excelRow].t="n";ws["A"+excelRow].z="m/d";}
+      if(ws["C"+excelRow]){ws["C"+excelRow].v=item.site||"";ws["C"+excelRow].t="s";}
+      if(ws["I"+excelRow]){ws["I"+excelRow].v=item.store||"";ws["I"+excelRow].t="s";}
+      if(ws["K"+excelRow]){ws["K"+excelRow].v=item.category||"";ws["K"+excelRow].t="s";}
+      if(ws["O"+excelRow]){ws["O"+excelRow].v=Number(item.amount)||0;ws["O"+excelRow].t="n";}
+      excelRow++;
+    }
+    XLSX.writeFile(wb,`経費${year}_${String(month).padStart(2,"0")}.xlsx`,{cellStyles:true});
+  }catch(e){alert("出力失敗: "+e.message);console.error(e);}
+  finally{btn.disabled=false;btn.textContent="📊 会社書式でExcel出力";}
+}
+// ── 起動 ──
+const _now = new Date();
+currentMonth = _now.getFullYear()+"-"+String(_now.getMonth()+1).padStart(2,"0");
+ensureMonth(currentMonth);
+loadData();
+</script>
+</body>
+</html>
