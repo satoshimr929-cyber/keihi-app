@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>経費精算書</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
-<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js"></script></script>
 <style>
   *, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; margin: 0; padding: 0; }
   body { font-family: 'Noto Sans JP', sans-serif; background: #f2f4f7; min-height: 100vh; max-width: 480px; margin: 0 auto; padding-bottom: 110px; }
@@ -103,6 +103,7 @@
   <div id="itemList"></div>
 </div>
 
+<div id="pyStatus" style="display:none;padding:8px 14px;font-size:12px;color:#888;text-align:center">⏳ Excel出力エンジン初期化中...</div>
 <div class="export-bar" id="exportBar" style="display:none">
   <button class="export-btn" id="exportBtn" onclick="exportExcel()">📊 会社書式でExcel出力</button>
 </div>
@@ -164,6 +165,8 @@ const CUSTOM_KEY = "その他（自由入力）";
 const MAX_ROWS   = 26;
 const STORAGE_KEY = "keihiData";
 
+const PY_CODE_B64 = "CmltcG9ydCBvcGVucHl4bAppbXBvcnQgaW8sIGJhc2U2NCwganNvbgpmcm9tIGRhdGV0aW1lIGltcG9ydCBkYXRlCgpkZWYgZ2VuZXJhdGVfZXhjZWwoZGF0YV9qc29uLCB0bXBsX2I2NCk6CiAgICBkYXRhID0ganNvbi5sb2FkcyhkYXRhX2pzb24pCiAgICBpdGVtcyAgID0gZGF0YS5nZXQoIml0ZW1zIiwgW10pCiAgICBuYW1lICAgID0gZGF0YS5nZXQoIm5hbWUiLCAiIikKICAgIGNvbXBhbnkgPSBkYXRhLmdldCgiY29tcGFueSIsICIiKQogICAgeWVhciAgICA9IGRhdGEuZ2V0KCJ5ZWFyIiwgMjAyNikKICAgIG1vbnRoICAgPSBkYXRhLmdldCgibW9udGgiLCAxKQogICAgZGF5ICAgICA9IGRhdGEuZ2V0KCJkYXkiLCAxKQoKICAgIHdiID0gb3BlbnB5eGwubG9hZF93b3JrYm9vayhpby5CeXRlc0lPKGJhc2U2NC5iNjRkZWNvZGUodG1wbF9iNjQpKSkKICAgIHdzID0gd2Iud29ya3NoZWV0c1swXQoKICAgICMg6KGMMzog5bm05pyI5pel44O75rCP5ZCNCiAgICB3c1siQjMiXSA9IHllYXIKICAgIHdzWyJEMyJdID0gbW9udGgKICAgIHdzWyJGMyJdID0gZGF5CiAgICB3c1siTTMiXSA9IG5hbWUKCiAgICAjIOihjDM1OiDkvJrnpL7lkI0KICAgIHdzWyJBMzUiXSA9IGNvbXBhbnkKCiAgICAjIOihjDXjgJwzMCDjgq/jg6rjgqIKICAgIGZvciByIGluIHJhbmdlKDUsIDMxKToKICAgICAgICB3c1siQSVkIiAlIHJdID0gTm9uZQogICAgICAgIHdzWyJDJWQiICUgcl0gPSBOb25lCiAgICAgICAgd3NbIkklZCIgJSByXSA9IE5vbmUKICAgICAgICB3c1siSyVkIiAlIHJdID0gTm9uZQogICAgICAgIHdzWyJPJWQiICUgcl0gPSBOb25lCgogICAgIyDjg4fjg7zjgr/mm7jjgY3ovrzjgb/vvIjnj77loLTlkI3jgrDjg6vjg7zjg5fplpPjgavnqbrooYzvvIkKICAgIGV4Y2VsX3JvdyA9IDUKICAgIHByZXZfc2l0ZSA9IE5vbmUKICAgIGZvciBpdGVtIGluIGl0ZW1zOgogICAgICAgIGlmIGV4Y2VsX3JvdyA+IDMwOgogICAgICAgICAgICBicmVhawogICAgICAgIGlmIHByZXZfc2l0ZSBpcyBub3QgTm9uZSBhbmQgaXRlbS5nZXQoInNpdGUiKSAhPSBwcmV2X3NpdGU6CiAgICAgICAgICAgIGV4Y2VsX3JvdyArPSAxCiAgICAgICAgaWYgZXhjZWxfcm93ID4gMzA6CiAgICAgICAgICAgIGJyZWFrCiAgICAgICAgcHJldl9zaXRlID0gaXRlbS5nZXQoInNpdGUiKQogICAgICAgICMg5pel5LuYCiAgICAgICAgZGF0ZV9zdHIgPSBpdGVtLmdldCgiZGF0ZSIsICIiKQogICAgICAgIGlmIGRhdGVfc3RyOgogICAgICAgICAgICB0cnk6CiAgICAgICAgICAgICAgICBwYXJ0cyA9IGRhdGVfc3RyLnNwbGl0KCItIikKICAgICAgICAgICAgICAgIHdzWyJBJWQiICUgZXhjZWxfcm93XSA9IGRhdGUoaW50KHBhcnRzWzBdKSwgaW50KHBhcnRzWzFdKSwgaW50KHBhcnRzWzJdKSkKICAgICAgICAgICAgZXhjZXB0OgogICAgICAgICAgICAgICAgd3NbIkElZCIgJSBleGNlbF9yb3ddID0gZGF0ZV9zdHIKICAgICAgICB3c1siQyVkIiAlIGV4Y2VsX3Jvd10gPSBpdGVtLmdldCgic2l0ZSIpIG9yIE5vbmUKICAgICAgICB3c1siSSVkIiAlIGV4Y2VsX3Jvd10gPSBpdGVtLmdldCgic3RvcmUiKSBvciBOb25lCiAgICAgICAgd3NbIkslZCIgJSBleGNlbF9yb3ddID0gaXRlbS5nZXQoImNhdGVnb3J5Iikgb3IgTm9uZQogICAgICAgIGFtdCA9IGl0ZW0uZ2V0KCJhbW91bnQiLCAwKQogICAgICAgIHdzWyJPJWQiICUgZXhjZWxfcm93XSA9IGludChhbXQpIGlmIGFtdCBlbHNlIE5vbmUKICAgICAgICBleGNlbF9yb3cgKz0gMQoKICAgIGJ1ZiA9IGlvLkJ5dGVzSU8oKQogICAgd2Iuc2F2ZShidWYpCiAgICByZXR1cm4gYmFzZTY0LmI2NGVuY29kZShidWYuZ2V0dmFsdWUoKSkuZGVjb2RlKCJ1dGYtOCIpCg==";
+let pyodide = null;
 let items = [], editingId = null, editingCategory = "駐車場代";
 let meta = { name:"", company:"", date:"" };
 
@@ -450,71 +453,48 @@ function sortItems(){
 
 // ── Excel出力 ──
 async function exportExcel(){
-  const btn=document.getElementById("exportBtn");
-  btn.disabled=true; btn.textContent="出力中...";
+  const btn = document.getElementById("exportBtn");
+  btn.disabled = true; btn.textContent = "出力中...";
   try{
     sortItems(); render();
     const name    = document.getElementById("metaName").value;
     const company = document.getElementById("metaCompany").value;
     const dateStr = document.getElementById("metaDate").value;
-    const d = dateStr?new Date(dateStr):new Date();
-    const year=d.getFullYear(), month=d.getMonth()+1, day=d.getDate();
-    const bin=atob(TEMPLATE_B64);
-    const buf=new Uint8Array(bin.length);
-    for(let i=0;i<bin.length;i++) buf[i]=bin.charCodeAt(i);
-    const wb=XLSX.read(buf,{type:"array",cellStyles:true,cellDates:true,cellNF:true,cellFormula:true});
-    const ws=wb.Sheets[wb.SheetNames[0]];
-    function poke(ref,v,t,z){
-      if(!ws[ref]) return;
-      ws[ref].v=v; ws[ref].t=t||"s";
-      if(z) ws[ref].z=z;
+    const d = dateStr ? new Date(dateStr) : new Date();
+    const year = d.getFullYear(), month = d.getMonth()+1, day = d.getDate();
+    if(!pyodide){
+      document.getElementById("pyStatus").style.display = "block";
+      btn.textContent = "初期化中... (初回のみ約30秒)";
+      pyodide = await loadPyodide({indexURL: "https://cdn.jsdelivr.net/pyodide/v0.26.2/full/"});
+      await pyodide.loadPackage("micropip");
+      await pyodide.runPythonAsync(`
+import micropip
+await micropip.install('openpyxl')
+`);
+      pyodide.runPython(atob(PY_CODE_B64));
+      document.getElementById("pyStatus").style.display = "none";
     }
-    poke("B3",year,"n"); poke("D3",month,"n"); poke("F3",day,"n");
-    poke("M3",name||"","s"); poke("A35",company||"","s");
-    for(let r=5;r<=30;r++){
-      if(ws["A"+r]){ws["A"+r].v=null;ws["A"+r].t="z";}
-      ["C","I","K"].forEach(c=>{if(ws[c+r]){ws[c+r].v="";ws[c+r].t="s";}});
-      if(ws["O"+r]){ws["O"+r].v=null;ws["O"+r].t="z";}
-    }
-    function toSerial(ds){
-      if(!ds)return null;
-      const [y,m,d]=ds.split("-").map(Number);
-      return Math.round((Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/86400000);
-    }
-    let excelRow=5,prevSite=null;
-    for(let i=0;i<items.length;i++){
-      const item=items[i];
-      if(prevSite!==null&&item.site!==prevSite)excelRow++;
-      if(excelRow>30)break;
-      prevSite=item.site;
-      const serial=toSerial(item.date);
-      if(ws["A"+excelRow]&&serial){ws["A"+excelRow].v=serial;ws["A"+excelRow].t="n";ws["A"+excelRow].z="m/d";ws["A"+excelRow].w=undefined;}
-      if(ws["C"+excelRow]){ws["C"+excelRow].v=item.site||"";ws["C"+excelRow].t="s";}
-      if(ws["I"+excelRow]){ws["I"+excelRow].v=item.store||"";ws["I"+excelRow].t="s";}
-      if(ws["K"+excelRow]){ws["K"+excelRow].v=item.category||"";ws["K"+excelRow].t="s";}
-      if(ws["O"+excelRow]){ws["O"+excelRow].v=Number(item.amount)||0;ws["O"+excelRow].t="n";}
-      excelRow++;
-    }
-    // openpyxl互換の形式で出力
-    const wbout = XLSX.write(wb, {
-      bookType: "xlsx",
-      type: "array",
-      cellStyles: true,
-      compression: true
-    });
-    const blob = new Blob([wbout], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+    const payload = JSON.stringify({items, name, company, year, month, day});
+    pyodide.globals.set("_payload_json", payload);
+    pyodide.globals.set("_template_b64", TEMPLATE_B64);
+    const b64 = pyodide.runPython("generate_excel(_payload_json, _template_b64)");
+    const binary = atob(b64);
+    const buf = new Uint8Array(binary.length);
+    for(let i=0;i<binary.length;i++) buf[i]=binary.charCodeAt(i);
+    const blob = new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     a.download = `経費${year}_${String(month).padStart(2,"0")}.xlsx`;
-    document.body.appendChild(a);
-    a.click();
+    document.body.appendChild(a); a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-  }catch(e){alert("出力失敗: "+e.message);console.error(e);}
-  finally{btn.disabled=false;btn.textContent="📊 会社書式でExcel出力";}
-}
-// ── 起動 ──
+  }catch(e){
+    alert("出力失敗: "+e.message); console.error(e);
+  }finally{
+    btn.disabled=false; btn.textContent="📊 会社書式でExcel出力";
+  }
+}// ── 起動 ──
 const _now = new Date();
 currentMonth = _now.getFullYear()+"-"+String(_now.getMonth()+1).padStart(2,"0");
 ensureMonth(currentMonth);
