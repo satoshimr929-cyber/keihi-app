@@ -462,7 +462,7 @@ async function exportExcel(){
     const bin=atob(TEMPLATE_B64);
     const buf=new Uint8Array(bin.length);
     for(let i=0;i<bin.length;i++) buf[i]=bin.charCodeAt(i);
-    const wb=XLSX.read(buf,{type:"array",cellStyles:true,cellDates:false});
+    const wb=XLSX.read(buf,{type:"array",cellStyles:true,cellDates:true,cellNF:true,cellFormula:true});
     const ws=wb.Sheets[wb.SheetNames[0]];
     function poke(ref,v,t,z){
       if(!ws[ref]) return;
@@ -488,14 +488,29 @@ async function exportExcel(){
       if(excelRow>30)break;
       prevSite=item.site;
       const serial=toSerial(item.date);
-      if(ws["A"+excelRow]&&serial){ws["A"+excelRow].v=serial;ws["A"+excelRow].t="n";ws["A"+excelRow].z="m/d";}
+      if(ws["A"+excelRow]&&serial){ws["A"+excelRow].v=serial;ws["A"+excelRow].t="n";ws["A"+excelRow].z="m/d";ws["A"+excelRow].w=undefined;}
       if(ws["C"+excelRow]){ws["C"+excelRow].v=item.site||"";ws["C"+excelRow].t="s";}
       if(ws["I"+excelRow]){ws["I"+excelRow].v=item.store||"";ws["I"+excelRow].t="s";}
       if(ws["K"+excelRow]){ws["K"+excelRow].v=item.category||"";ws["K"+excelRow].t="s";}
       if(ws["O"+excelRow]){ws["O"+excelRow].v=Number(item.amount)||0;ws["O"+excelRow].t="n";}
       excelRow++;
     }
-    XLSX.writeFile(wb,`経費${year}_${String(month).padStart(2,"0")}.xlsx`,{cellStyles:true});
+    // openpyxl互換の形式で出力
+    const wbout = XLSX.write(wb, {
+      bookType: "xlsx",
+      type: "array",
+      cellStyles: true,
+      compression: true
+    });
+    const blob = new Blob([wbout], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `経費${year}_${String(month).padStart(2,"0")}.xlsx`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   }catch(e){alert("出力失敗: "+e.message);console.error(e);}
   finally{btn.disabled=false;btn.textContent="📊 会社書式でExcel出力";}
 }
